@@ -1,0 +1,362 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ========================================
+// USUÁRIOS E AUTENTICAÇÃO
+// ========================================
+
+model User {
+  id        String   @id @default(cuid())
+  name      String
+  email     String   @unique
+  password  String
+  role      UserRole @default(USER)
+  active    Boolean  @default(true)
+  avatar    String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relacionamentos
+  createdProducts    Product[]    @relation("ProductCreatedBy")
+  updatedProducts    Product[]    @relation("ProductUpdatedBy")
+  createdCategories  Category[]   @relation("CategoryCreatedBy")
+  updatedCategories  Category[]   @relation("CategoryUpdatedBy")
+  createdCustomers   Customer[]   @relation("CustomerCreatedBy")
+  updatedCustomers   Customer[]   @relation("CustomerUpdatedBy")
+  createdSuppliers   Supplier[]   @relation("SupplierCreatedBy")
+  updatedSuppliers   Supplier[]   @relation("SupplierUpdatedBy")
+  createdOrders      Order[]      @relation("OrderCreatedBy")
+  updatedOrders      Order[]      @relation("OrderUpdatedBy")
+  createdPayables    Payable[]    @relation("PayableCreatedBy")
+  updatedPayables    Payable[]    @relation("PayableUpdatedBy")
+  createdReceivables Receivable[] @relation("ReceivableCreatedBy")
+  updatedReceivables Receivable[] @relation("ReceivableUpdatedBy")
+  createdMovements   Movement[]   @relation("MovementCreatedBy")
+  updatedMovements   Movement[]   @relation("MovementUpdatedBy")
+  auditLogs          AuditLog[]   @relation("UserAuditLog")
+
+  @@map("users")
+}
+
+enum UserRole {
+  ADMIN
+  MANAGER
+  USER
+  FINANCIAL
+  SALES
+}
+
+// ========================================
+// CATEGORIAS E PRODUTOS
+// ========================================
+
+model Category {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  active      Boolean  @default(true)
+  parentId    String?  // Para categorias hierárquicas
+  sortOrder   Int      @default(0) // Para ordenação
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  createdBy   String
+  updatedBy   String
+
+  // Relacionamentos
+  parent     Category?  @relation("CategoryHierarchy", fields: [parentId], references: [id])
+  children   Category[] @relation("CategoryHierarchy")
+  products   Product[]
+  creator    User       @relation("CategoryCreatedBy", fields: [createdBy], references: [id])
+  updater    User       @relation("CategoryUpdatedBy", fields: [updatedBy], references: [id])
+
+  @@unique([name, parentId]) // Nome único dentro do mesmo nível hierárquico
+  @@map("categories")
+}
+
+model Tag {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  color     String?  // Cor para identificação visual
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relacionamentos
+  products ProductTag[]
+
+  @@map("tags")
+}
+
+model ProductTag {
+  id        String   @id @default(cuid())
+  productId String
+  tagId     String
+  createdAt DateTime @default(now())
+
+  // Relacionamentos
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  tag     Tag     @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, tagId])
+  @@map("product_tags")
+}
+
+model Product {
+  id          String   @id @default(cuid())
+  code        String   @unique
+  name        String
+  description String?
+  price       Decimal  @db.Decimal(10, 2)
+  cost        Decimal  @db.Decimal(10, 2)
+  stock       Int      @default(0)
+  minStock    Int      @default(0)
+  maxStock    Int?
+  categoryId  String
+  active      Boolean  @default(true)
+  image       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  createdBy   String
+  updatedBy   String
+
+  // Relacionamentos
+  category   Category     @relation(fields: [categoryId], references: [id])
+  creator    User         @relation("ProductCreatedBy", fields: [createdBy], references: [id])
+  updater    User         @relation("ProductUpdatedBy", fields: [updatedBy], references: [id])
+  movements  Movement[]
+  orderItems OrderItem[]
+  tags       ProductTag[]
+
+  @@map("products")
+}
+
+// ========================================
+// CLIENTES E FORNECEDORES
+// ========================================
+
+model Customer {
+  id          String   @id @default(cuid())
+  name        String
+  email       String?
+  phone       String?
+  document    String?  @unique
+  address     String?
+  city        String?
+  state       String?
+  zipCode     String?
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  createdBy   String
+  updatedBy   String
+
+  // Relacionamentos
+  orders      Order[]
+  receivables Receivable[]
+  creator     User     @relation("CustomerCreatedBy", fields: [createdBy], references: [id])
+  updater     User     @relation("CustomerUpdatedBy", fields: [updatedBy], references: [id])
+
+  @@map("customers")
+}
+
+model Supplier {
+  id          String   @id @default(cuid())
+  name        String
+  email       String?
+  phone       String?
+  document    String?  @unique
+  address     String?
+  city        String?
+  state       String?
+  zipCode     String?
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  createdBy   String
+  updatedBy   String
+
+  // Relacionamentos
+  payables Payable[]
+  creator  User     @relation("SupplierCreatedBy", fields: [createdBy], references: [id])
+  updater  User     @relation("SupplierUpdatedBy", fields: [updatedBy], references: [id])
+
+  @@map("suppliers")
+}
+
+// ========================================
+// MOVIMENTAÇÕES DE ESTOQUE
+// ========================================
+
+model Movement {
+  id          String        @id @default(cuid())
+  type        MovementType
+  quantity    Int
+  productId   String
+  description String?
+  reference   String?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  createdBy   String
+  updatedBy   String
+
+  // Relacionamentos
+  product Product @relation(fields: [productId], references: [id])
+  creator User    @relation("MovementCreatedBy", fields: [createdBy], references: [id])
+  updater User    @relation("MovementUpdatedBy", fields: [updatedBy], references: [id])
+
+  @@map("movements")
+}
+
+enum MovementType {
+  ENTRY
+  EXIT
+  ADJUSTMENT
+  TRANSFER
+}
+
+// ========================================
+// PEDIDOS E VENDAS
+// ========================================
+
+model Order {
+  id          String      @id @default(cuid())
+  number      String      @unique
+  customerId  String
+  status      OrderStatus @default(PENDING)
+  total       Decimal     @db.Decimal(10, 2)
+  discount    Decimal     @db.Decimal(10, 2) @default(0)
+  notes       String?
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+  createdBy   String
+  updatedBy   String
+
+  // Relacionamentos
+  customer   Customer    @relation(fields: [customerId], references: [id])
+  items      OrderItem[]
+  creator    User        @relation("OrderCreatedBy", fields: [createdBy], references: [id])
+  updater    User        @relation("OrderUpdatedBy", fields: [updatedBy], references: [id])
+
+  @@map("orders")
+}
+
+model OrderItem {
+  id        String  @id @default(cuid())
+  orderId   String
+  productId String
+  quantity  Int
+  price     Decimal @db.Decimal(10, 2)
+  total     Decimal @db.Decimal(10, 2)
+
+  // Relacionamentos
+  order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id])
+
+  @@map("order_items")
+}
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  PREPARING
+  READY
+  DELIVERED
+  CANCELLED
+}
+
+// ========================================
+// FINANCEIRO - CONTAS A PAGAR
+// ========================================
+
+model Payable {
+  id          String        @id @default(cuid())
+  description String
+  amount      Decimal       @db.Decimal(10, 2)
+  dueDate     DateTime
+  status      PayableStatus @default(PENDING)
+  supplierId  String?
+  category    String?
+  notes       String?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  createdBy   String
+  updatedBy   String
+
+  // Relacionamentos
+  supplier Supplier? @relation(fields: [supplierId], references: [id])
+  creator  User      @relation("PayableCreatedBy", fields: [createdBy], references: [id])
+  updater  User      @relation("PayableUpdatedBy", fields: [updatedBy], references: [id])
+
+  @@map("payables")
+}
+
+enum PayableStatus {
+  PENDING
+  PAID
+  OVERDUE
+  CANCELLED
+}
+
+// ========================================
+// FINANCEIRO - CONTAS A RECEBER
+// ========================================
+
+model Receivable {
+  id          String          @id @default(cuid())
+  description String
+  amount      Decimal         @db.Decimal(10, 2)
+  dueDate     DateTime
+  status      ReceivableStatus @default(PENDING)
+  customerId  String?
+  category    String?
+  notes       String?
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  createdBy   String
+  updatedBy   String
+
+  // Relacionamentos
+  customer Customer? @relation(fields: [customerId], references: [id])
+  creator  User      @relation("ReceivableCreatedBy", fields: [createdBy], references: [id])
+  updater  User      @relation("ReceivableUpdatedBy", fields: [updatedBy], references: [id])
+
+  @@map("receivables")
+}
+
+enum ReceivableStatus {
+  PENDING
+  PAID
+  OVERDUE
+  CANCELLED
+}
+
+// ========================================
+// AUDITORIA E LOGS
+// ========================================
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String
+  action    String
+  table     String
+  recordId  String
+  oldValues Json?
+  newValues Json?
+  ipAddress String?
+  userAgent String?
+  createdAt DateTime @default(now())
+
+  // Relacionamentos
+  user User @relation("UserAuditLog", fields: [userId], references: [id])
+
+  @@map("audit_logs")
+} 
